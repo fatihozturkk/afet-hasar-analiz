@@ -1,12 +1,15 @@
 # Afet Sonrası Uydu ve İHA Görüntülerinden Yapı Hasarı ve Yol Kapanma Analizi
 
-Afet sonrası alınan uydu ve İHA görüntülerinde yol sürekliliğinin bozulduğu (enkaz/molozla kapanan) bölgeleri ve yüksek frekanslı yapısal doku bozulması gösteren alanları klasik görüntü işleme yöntemleriyle tespit edip `0–100` arası öncelik skorlaması üreten modüler analiz projesi.
+Afet sonrası alınan uydu ve İHA görüntülerinde enkaz/moloz nedeniyle sürekliliği bozulan yol koridorlarını ve yüksek frekanslı yapısal doku bozulması gösteren alanları klasik görüntü işleme yöntemleriyle tespit edip `0–100` arası müdahale öncelik skoru üreten modüler karar destek projesi.
 
-## Proje Amacı
+## Proje Amacı ve Problem Bağlamı
 
-- Dış veri setine bağımlı kalmadan sentetik bir afet bölgesi test görüntüsü üretmek,
-- Görüntü ön işleme, koyu yol şeridi çıkarımı ve yol kesintisi tespiti yapmak,
-- Grid tabanlı doku düzensizliği ile yol kapanma yoğunluğunu birleştirerek müdahale önceliği haritası oluşturmak.
+Büyük ölçekli deprem, heyelan veya sel gibi afetlerin ardından arama-kurtarma ve lojistik ekiplerinin sahaya hızla ulaşabilmesi için iki kritik sorunun yanıtlanması gerekir:
+
+1. **Hangi bölgelerde yapısal yıkım/moloz yoğunluğu yüksektir?**
+2. **Hangi ulaşım koridorları enkaz nedeniyle kesintiye uğramış veya kapanmıştır?**
+
+Bu proje, harici derin öğrenme modeli ağırlıklarına veya büyük etiketli veri setlerine bağımlı kalmadan, açıklanabilir klasik bilgisayarlı görü teknikleriyle bu iki sinyali birleştirir. Ayrıca dış veri seti olmadan da uçtan uca test edilebilmesi için sentetik bir afet bölgesi görüntü üreticisi içerir.
 
 ## Klasör Yapısı
 
@@ -15,7 +18,7 @@ afet-hasar-analiz/
 ├── data/
 │   └── samples/
 │       └── test_bolge.png      # Sentetik 800x600 test görüntüsü
-├── outputs/                    # Üretilen risk haritası çıktıları (Git hariç)
+├── outputs/                    # Üretilen risk haritaları ve geçici yüklemeler (Git hariç)
 ├── scripts/
 │   └── generate_sample.py      # Sentetik afet bölgesi görüntü üreticisi
 ├── src/
@@ -24,6 +27,7 @@ afet-hasar-analiz/
 │   ├── road_analysis.py        # Koyu yol maskesi ve yatay yol kesintisi tespiti
 │   ├── damage_metrics.py       # Grid doku/kesinti skorlama ve görsel risk haritası
 │   └── pipeline.py             # Uçtan uca analiz hattı (run_analysis)
+├── app.py                      # Etkileşimli Streamlit analiz arayüzü ve CSV dışa aktarma
 ├── main.py                     # Komut satırı çalıştırma noktası
 ├── requirements.txt            # Proje bağımlılıkları
 └── README.md
@@ -41,21 +45,56 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-## Analiz Mimarisi
+## Kullanım
 
-1. **Ön İşleme (`src/preprocessing.py`)**:
-   - `load_and_resize`: Görüntüyü en-boy oranını koruyarak hedef genişliğe (`800 px`) ölçekler.
-   - `preprocess_image`: Gri tonlamaya dönüştürür, `CLAHE` ile yerel kontrastı dengeler ve kenar koruyucu `bilateralFilter` ile yüzey gürültüsünü azaltır.
-2. **Yol Sürekliliği ve Kapanma Tespiti (`src/road_analysis.py`)**:
-   - `extract_road_mask`: Ters ikili eşikleme (`dark_thresh`), `MORPH_OPEN` ve `MORPH_CLOSE` morfolojik adımlarıyla koyu yol şeridini çıkarır.
-   - `detect_road_disruptions`: Yatay yol koridorlarında sütun bazlı süreklilik düşüşünü analiz ederek kapanan/kesintiye uğrayan bölgeleri `uint8` (`0`/`255`) maske olarak işaretler.
-3. **Grid Bazlı Öncelik Skorlaması (`src/damage_metrics.py`)**:
-   - `compute_grid_risk`: Görüntüyü `grid_rows x grid_cols` (varsayılan `8x10`) hücrelere ayırır. Her hücrede `cv2.Laplacian` varyansı ve Sobel gradyan büyüklüğü ortalamasını görüntü genelinde `[0, 1]` aralığına normalize ederek `texture_score` (`0–100`), yol kesintisi maskesi yoğunluğundan `disruption_score` (`0–100`) hesaplar ve ağırlıklı (`0.55` doku + `0.45` kesinti) `priority_score` üretir.
-   - `render_risk_overlay`: Hücreleri risk düzeyine göre (`>=60` kırmızı, `35–59` turuncu, `<35` yeşil) yarı saydam olarak boyar, yol kesintisi konturlarını ve yüksek riskli hücre skorlarını görüntü üzerine işler.
-4. **Uçtan Uca Analiz Hattı (`src/pipeline.py`)**:
-   - `run_analysis`: Tüm adımları sırayla çalıştırıp ara görüntüleri, hücre skorlarını, en riskli ilk 5 bölgeyi (`top_risks`) ve özet istatistikleri (`summary`) döndürür.
+### 1. Sentetik Test Görüntüsü Üretimi
 
-## Risk Seviyeleri ve Görsel Renk Kodları
+`data/samples/test_bolge.png` (800x600) test görüntüsünü tek başına üretmek için:
+
+```powershell
+python scripts/generate_sample.py
+```
+
+### 2. Komut Satırı (CLI) Analizi
+
+Uçtan uca analizi terminal üzerinden çalıştırmak için:
+
+```powershell
+python main.py
+```
+
+- Varsayılan olarak `data/samples/test_bolge.png` üzerinde çalışır (dosya yoksa otomatik üretir).
+- Konsola özet metrikleri ve en riskli 5 grid hücresini yazdırır.
+- Görsel risk haritasını `outputs/test_bolge_risk_haritasi.png` olarak kaydeder (`--image` ve `--output` parametreleriyle özelleştirilebilir).
+
+### 3. Etkileşimli Streamlit Arayüzü
+
+Web tabanlı görselleştirme ve raporlama panelini başlatmak için:
+
+```powershell
+streamlit run app.py
+```
+
+Arayüz üzerinden:
+- `data/samples/` altındaki hazır örnekleri seçebilir veya bilgisayarınızdan `PNG`/`JPG`/`JPEG` görüntü yükleyebilirsiniz (yüklenen dosyalar geçici olarak `outputs/uploaded_<isim>` altına kaydedilir).
+- Sol kenar çubuğundan `grid_rows`, `grid_cols` ve `target_width` değerlerini değiştirip analizi anlık olarak yeniden çalıştırabilirsiniz.
+- Üst kartlarda **Ortalama Öncelik Skoru**, **Maksimum Hücre Skoru**, **Yüksek Riskli Hücre (`>=60`)** ve **Kesintili Yol Piksel Oranı (`%`)** metriklerini görebilirsiniz.
+- Sekmelerde Orijinal + Risk Isı Haritası, Yol + Kesinti Maskesi ve Ön İşleme (`CLAHE` & Bilateral Filtreli) adımlarını yan yana inceleyebilirsiniz.
+- Alt bölümde **En Riskli İlk 5 Bölge** ile tüm grid hücrelerinin tablosunu inceleyip `CSV` olarak indirebilirsiniz.
+
+## Kritik Görüntü İşleme Kararları
+
+1. **Ön İşleme (`CLAHE` + Bilateral Filtre — `src/preprocessing.py`)**:
+   - Sabit global eşikleme farklı ışık koşullarında başarısız olabildiği için önce `CLAHE` ile yerel kontrast dengelenir.
+   - Ardından `bilateralFilter` uygulanarak bina ve moloz kenarları korunurken zemindeki yüksek frekanslı rastgele sensör gürültüsü bastırılır.
+2. **Yol Çıkarımı ve Kesinti Tespiti (`MORPH_OPEN` / `MORPH_CLOSE` — `src/road_analysis.py`)**:
+   - Asfalt benzeri koyu yol pikselleri ters ikili eşikleme (`dark_thresh=85`) ile ayrılır.
+   - `MORPH_OPEN` (`5x5`) küçük izole koyu noktaları temizler; `MORPH_CLOSE` (`15x15`) ise şerit çizgilerinden kaynaklanan küçük kopuklukları birleştirerek yol bütünlüğünü korur.
+   - `detect_road_disruptions`, yatay yol koridorlarında sütun bazlı sürekliliğin düştüğü enkaz kesintisi aralıklarını `uint8` (`0`/`255`) maske olarak çıkarır.
+3. **Grid Bazlı `0–100` Öncelik Skorlaması (`src/damage_metrics.py`)**:
+   - Görüntü `grid_rows x grid_cols` (varsayılan `8x10`) hücrelere bölünür.
+   - Her hücrede `cv2.Laplacian` varyansı ve Sobel gradyan büyüklüğü ortalaması görüntü genelinde `[0, 1]` aralığına normalize edilerek yapısal doku düzensizliği skoru (`texture_score`, `0–100`) elde edilir.
+   - Yol kesintisi maskesi yoğunluğu (`disruption_score`, `0–100`) ile ağırlıklı (`0.55` doku + `0.45` yol kesintisi) birleştirilerek nihai `priority_score` hesaplanır.
 
 | Öncelik Skoru | Risk Seviyesi | Harita Rengi | Açıklama |
 | :--- | :--- | :--- | :--- |
@@ -64,23 +103,7 @@ pip install -r requirements.txt
 | `< 35` | Düşük Risk | Yeşil | Düzenli yapı/zemin dokusu ve açık yol |
 | — | Yol Kesintisi Konturu | Sarı Çerçeve | Sürekliliği bozulan yol koridoru sınırı |
 
-## Kullanım
-
-Sentetik test görüntüsünü tek başına üretmek için:
-
-```powershell
-python scripts/generate_sample.py
-```
-
-Uçtan uca analizi komut satırından çalıştırmak için:
-
-```powershell
-python main.py
-```
-
-Bu komut varsayılan olarak `data/samples/test_bolge.png` üzerinde çalışır (dosya yoksa otomatik üretir), konsola özet istatistikler ile en riskli 5 grid hücresini yazar ve görsel risk haritasını `outputs/test_bolge_risk_haritasi.png` konumuna kaydeder. Farklı bir girdi veya çıktı yolu vermek için `--image` ve `--output` parametreleri kullanılabilir.
-
-## Örnek Çıktı
+## Örnek CLI Çıktısı
 
 Varsayılan sentetik test görüntüsü (`data/samples/test_bolge.png`) üzerinde `python main.py` çalıştırıldığında elde edilen örnek özet:
 
@@ -97,3 +120,9 @@ En Riskli 5 Grid Hücresi:
   4. Hücre (4, 6) [480:560, 300:375] -> Öncelik: 60.62 (Doku: 81.59, Yol Kesintisi: 35.00)
   5. Hücre (2, 1) [80:160, 150:225]  -> Öncelik: 13.68 (Doku: 24.87, Yol Kesintisi: 0.00)
 ```
+
+## Sunumda Dikkat Edilmesi Gereken Kısa Notlar
+
+- **Canlı Demo Akışı**: Sunumda önce `python main.py` çıktısını veya `streamlit run app.py` panelini açıp `test_bolge.png` üzerinde moloz bölgesinin nasıl en yüksek öncelik skorunu aldığını gösterin; ardından sol panelden grid boyutunu (`8x10` -> `12x16`) değiştirerek çözünürlük etkisini ve CSV indirme akışını sergileyin.
+- **Yöntem Sınırları**: Mevcut yol kesintisi tespiti ağırlıklı olarak yatay koridor sürekliliğini ve koyu asfalt tonunu esas alır; dikey/eğik yollar, yoğun bina gölgeleri veya ıslak zemin yansımaları gerçek İHA görüntülerinde eşik (`dark_thresh`) ve çekirdek boyutu ayarı gerektirebilir.
+- **Geliştirme Yönü**: İlerleyen aşamalarda çok açılı (Hough/skeleton) yol yönelim analizi veya afet öncesi–sonrası görüntü farkı (change detection) eklenerek model doğruluğu artırılabilir.
