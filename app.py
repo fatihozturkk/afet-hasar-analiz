@@ -1,25 +1,61 @@
 """Afet sonrası uydu/İHA görüntülerinden yapı hasarı ve yol kapanma analizi için Streamlit paneli."""
 
 from pathlib import Path
-import cv2
+import sys
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from scripts.generate_sample import generate_sample_image
-from src.pipeline import run_analysis
-
-
 PROJECT_ROOT = Path(__file__).resolve().parent
 SAMPLES_DIR = PROJECT_ROOT / "data" / "samples"
 OUTPUTS_DIR = PROJECT_ROOT / "outputs"
+
+# Proje kök dizinini sys.path'e ekleyerek farklı çalışma dizinlerinden import hatasını önlüyoruz.
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+IMPORT_ERROR: ImportError | None = None
+try:
+    import cv2
+    from scripts.generate_sample import generate_sample_image
+    from src.pipeline import run_analysis
+except ImportError as exc:
+    cv2 = None  # type: ignore[assignment]
+    generate_sample_image = None  # type: ignore[assignment]
+    run_analysis = None  # type: ignore[assignment]
+    IMPORT_ERROR = exc
+
+
+def render_import_error(exc: ImportError) -> None:
+    """Eksik bağımlılık (ör. cv2) durumunda aktif ortam bilgisini ve çözüm komutlarını gösterir."""
+    st.error(f"Gerekli Python modülü yüklenemedi: {exc}")
+    st.markdown(
+        "Bu hata genellikle `streamlit` komutunun farklı bir Python yorumlayıcısı "
+        "(ör. `opencv-python` kurulu olmayan başka bir Python sürümü veya sanal ortam) "
+        "altından çalışmasından kaynaklanır."
+    )
+    st.code(
+        f"Aktif Python Yorumlayıcısı : {sys.executable}\n"
+        f"Python Sürümü                : {sys.version.split()[0]}\n"
+        f"Çalışma Dizini               : {Path.cwd()}\n"
+        f"Proje Kök Dizini             : {PROJECT_ROOT}",
+        language="text",
+    )
+    st.info("Çözüm için aktif Python ortamında şu komutları sırayla çalıştırın:")
+    st.code(
+        "python -m pip install -r requirements.txt\n"
+        "python -m streamlit run app.py",
+        language="powershell",
+    )
 
 
 def bgr_to_rgb(image: np.ndarray) -> np.ndarray:
     """OpenCV BGR görüntüsünü Streamlit gösterimi için RGB formatına çevirir."""
     if image.ndim == 2:
         return image
-    return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    if cv2 is not None:
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
+    return image[..., ::-1]
 
 
 def list_sample_images(samples_dir: Path) -> list[Path]:
@@ -92,6 +128,10 @@ def main() -> None:
         page_title="Afet Hasar ve Yol Kapanma Analizi",
         layout="wide",
     )
+
+    if IMPORT_ERROR is not None:
+        render_import_error(IMPORT_ERROR)
+        return
 
     st.title("Afet Sonrası Yapı Hasarı ve Yol Kapanma Analizi")
     st.caption(
