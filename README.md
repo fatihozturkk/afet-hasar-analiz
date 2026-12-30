@@ -121,9 +121,7 @@ En Riskli 5 Grid Hücresi:
   5. Hücre (2, 1) [80:160, 150:225]  -> Öncelik: 13.68 (Doku: 24.87, Yol Kesintisi: 0.00)
 ```
 
-## Sunumda Dikkat Edilmesi Gereken Kısa Notlar
-
-- **Canlı Demo Akışı**: Sunumda önce `python main.py` çıktısını veya `python -m streamlit run app.py` panelini açıp `test_bolge.png` üzerinde moloz bölgesinin nasıl en yüksek öncelik skorunu aldığını gösterin; ardından sol panelden grid boyutunu (`8x10` -> `12x16`) değiştirerek çözünürlük etkisini ve CSV indirme akışını sergileyin.
+## Kısıtlar ve Geliştirme Önerileri
 - **Yöntem Sınırları**: Mevcut yol kesintisi tespiti ağırlıklı olarak yatay koridor sürekliliğini ve koyu asfalt tonunu esas alır; dikey/eğik yollar, yoğun bina gölgeleri veya ıslak zemin yansımaları gerçek İHA görüntülerinde eşik (`dark_thresh`) ve çekirdek boyutu ayarı gerektirebilir.
 - **Geliştirme Yönü**: İlerleyen aşamalarda çok açılı (Hough/skeleton) yol yönelim analizi veya afet öncesi–sonrası görüntü farkı (change detection) eklenerek model doğruluğu artırılabilir.
 
